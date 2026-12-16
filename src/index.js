@@ -9,6 +9,20 @@ const CH = 1 << 20, MAXF = 20 << 20;
 const SAFE = /^(image\/(png|jpe?g|gif|webp|avif)|video\/(mp4|webm|quicktime|ogg)|audio\/(webm|ogg|mpeg|mp4|aac|wav|x-m4a|mp3))$/;
 const KINDS = ["image", "video", "voice", "file", "poll"];
 const lab = (a) => `CASE ${a}.kind WHEN 'image' THEN '🖼 عکس' WHEN 'video' THEN '🎬 ویدیو' WHEN 'voice' THEN '🎤 پیام صوتی' WHEN 'file' THEN '📎 فایل' ELSE '' END`;
+const NOTES = [
+  { v: 1, fa: "🎉 شروع پیام‌رسان ویبره\n• ثبت‌نام و ورود با حساب جداگانه\n• گفتگوی خصوصی، گروه و کانال\n• ارسال پیام لحظه‌ای\n• جستجوی کاربران، گروه‌ها و کانال‌ها",
+    en: "🎉 Vibre Messenger is live\n• Separate accounts with sign up / sign in\n• Private chats, groups and channels\n• Real-time messaging\n• Search for users, groups and channels" },
+  { v: 2, fa: "✨ به‌روزرسانی ۲\n• حالت روز و شب\n• بیوگرافی برای کاربر، گروه و کانال\n• تنظیمات گروه و کانال، لینک دعوت و آیدی عمومی\n• تب «کاوش» برای پیدا کردن گروه‌ها و کانال‌های عمومی\n• ذخیره پیام‌ها و جداکننده تاریخ پیام‌ها\n• مسدود کردن و رفع مسدودی\n• اکانت پریمیوم و کانال اطلاعیه رسمی",
+    en: "✨ Update 2\n• Day and night mode\n• Bio for users, groups and channels\n• Group and channel settings, invite links and public IDs\n• Explore tab to discover public groups and channels\n• Saved messages and date separators\n• Block and unblock\n• Premium accounts and this official channel" },
+  { v: 3, fa: "🚀 به‌روزرسانی ۳\n• شمارنده پیام‌های خوانده‌نشده\n• پاسخ به پیام (ریپلای)\n• بایگانی گفتگوها\n• سوییچ بین چند حساب\n• صدای اعلان پیام جدید\n• جابه‌جایی نرم و روان بین صفحه‌ها",
+    en: "🚀 Update 3\n• Unread message counters\n• Reply to messages\n• Chat archive\n• Switch between multiple accounts\n• New message sound\n• Smooth transitions between screens" },
+  { v: 4, fa: "🎤 به‌روزرسانی ۴\n• پیام صوتی، عکس، ویدیو، فایل و نظرسنجی\n• ایموجی\n• تماس صوتی\n• تنظیمات کامل: ویرایش پروفایل، اعلان‌ها و صدا، حریم خصوصی\n• صفحه پروفایل افراد، گروه‌ها و کانال‌ها\n• بی‌صدا کردن، پین گفتگو و پیام، پاک کردن تاریخچه، جستجو در گفتگو\n• آخرین بازدید و تیک خوانده‌شدن\n• پنل مدیریت",
+    en: "🎤 Update 4\n• Voice messages, photos, videos, files and polls\n• Emoji\n• Voice calls\n• Full settings: edit profile, notifications and sound, privacy\n• Profile pages for people, groups and channels\n• Mute, pin chats and messages, clear history, search in chat\n• Last seen and read ticks\n• Admin panel" },
+  { v: 5, fa: "💫 به‌روزرسانی ۵ (جدید)\n• نام جدید: پیام‌رسان ویبره، با لوگوی تازه\n• انتخاب زبان فارسی / English\n• ظاهر کاملاً جدید شیشه‌ای به سبک iOS\n• «تنظیمات ظاهری» با طرح‌های پس‌زمینه گفتگو\n• نمایش عکس و نام فرستنده کنار پیام‌ها در گروه\n• انتخاب چندتایی عکس و ویدیو\n• بهبود اتصال تماس صوتی\n• نصب روی صفحه اصلی موبایل\n• انتشار خودکار تغییرات تازه در همین کانال",
+    en: "💫 Update 5 (new)\n• New name: Vibre Messenger, with a new logo\n• Language choice: فارسی / English\n• Brand new iOS-style glass design\n• “Appearance settings” with chat background patterns\n• Sender photo and name next to group messages\n• Select multiple photos and videos at once\n• Better voice call connection\n• Install on your phone's home screen\n• Automatic release notes in this channel" },
+  { v: 6, fa: "🔜 به‌زودی\n• اعلان وقتی برنامه بسته است\n• تب رسانه، فایل و لینک‌های مشترک در پروفایل\n• ویرایش و فوروارد پیام\n• استیکر\n• تماس تصویری\nهر قابلیت جدید دیگر هم همین‌جا اطلاع‌رسانی می‌شود.",
+    en: "🔜 Coming soon\n• Notifications when the app is closed\n• Shared media, files and links tabs in profiles\n• Edit and forward messages\n• Stickers\n• Video calls\nEvery new feature will be announced right here." },
+];
 async function hash(pw, salt) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
   return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256));
@@ -37,6 +51,7 @@ export class Hub extends DurableObject {
       "CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,uid INTEGER,name TEXT,mime TEXT,size INTEGER,n INTEGER)",
       "CREATE TABLE IF NOT EXISTS chunks(file TEXT,i INTEGER,data BLOB,PRIMARY KEY(file,i))",
       "CREATE TABLE IF NOT EXISTS votes(msg INTEGER,uid INTEGER,opt INTEGER,PRIMARY KEY(msg,uid))",
+      "CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT)",
     ]) ctx.storage.sql.exec(s);
     for (const s of [
       "ALTER TABLE users ADD COLUMN premium INTEGER DEFAULT 0", "ALTER TABLE users ADD COLUMN admin INTEGER DEFAULT 0",
@@ -81,11 +96,27 @@ export class Hub extends DurableObject {
     if (!a) return;
     let c = this.q("SELECT id FROM chats WHERE handle='official'")[0];
     if (!c) {
-      const id = this.q("INSERT INTO chats(type,title,owner,handle,bio,invite,created) VALUES('channel','اطلاعیه رسمی',?,'official','اخبار و به‌روزرسانی‌های رسمی پیام‌رسان',?,?) RETURNING id", a.id, rid(), Date.now())[0].id;
-      this.addMember(id, a.id);
+      const id = this.q("INSERT INTO chats(type,title,owner,handle,bio,invite,created) VALUES('channel','اطلاعیه رسمی',?,'official','',?,?) RETURNING id", a.id, rid(), Date.now())[0].id;
       c = { id };
     }
+    this.q("UPDATE chats SET bio=? WHERE id=?", "اخبار و به‌روزرسانی‌های رسمی پیام‌رسان ویبره", c.id);
+    this.addMember(c.id, a.id);
+    this.postNotes(c.id, a.id);
     this.addMember(c.id, uid);
+  }
+  postNotes(chat, aid) {
+    const last = Number((this.q("SELECT v FROM meta WHERE k='notes'")[0] || {}).v || 0);
+    const todo = NOTES.filter((n) => n.v > last);
+    if (!todo.length) return;
+    const a = this.q("SELECT name,avatar,premium,admin FROM users WHERE id=?", aid)[0];
+    let ts = Date.now();
+    for (const n of todo) {
+      const text = n.fa + "\n\n—\n\n" + n.en;
+      const id = this.q("INSERT INTO messages(chat,uid,text,ts) VALUES(?,?,?,?) RETURNING id", chat, aid, text, ts)[0].id;
+      this.push(chat, { chat, m: { id, uid: aid, name: a.name, av: a.avatar, pp: a.premium, pa: a.admin, text, ts, rep: null, rt: null, rn: null, kind: null, meta: null } });
+      ts++;
+    }
+    this.q("INSERT OR REPLACE INTO meta VALUES('notes',?)", String(NOTES[NOTES.length - 1].v));
   }
   push(chat, obj) {
     const ids = new Set(this.q("SELECT uid FROM members WHERE chat=?", chat).map((r) => r.uid));
@@ -203,6 +234,16 @@ export class Hub extends DurableObject {
       return J({ id });
     }
 
+    if (p === "/api/ice") {
+      const id = this.env.TURN_KEY_ID, tok = this.env.TURN_KEY_API_TOKEN;
+      if (id && tok) {
+        try {
+          const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, { method: "POST", headers: { authorization: "Bearer " + tok, "content-type": "application/json" }, body: JSON.stringify({ ttl: 3600 }) });
+          if (r.ok) return J({ ...(await r.json()), turn: true });
+        } catch {}
+      }
+      return J({ iceServers: [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }], turn: false });
+    }
     if (p === "/api/chats") {
       this.official(u.id);
       const rows = this.q(
