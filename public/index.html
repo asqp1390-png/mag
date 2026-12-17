@@ -101,8 +101,8 @@ button:active{transform:scale(.94)}
 .body{flex:1;overflow-y:auto;padding:calc(var(--tp,60px) + 12px) 16px calc(var(--bt,0px) + 24px);display:flex;flex-direction:column;gap:10px}
 .group{background:var(--card);border-radius:16px;overflow:hidden;border:.5px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .ihead{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0}.ihead h2,h2.c{margin:0}
-.banner{height:120px;background:var(--g);margin:calc(-1*var(--tp,60px) - 12px) -16px 0;flex:none;opacity:.9}
-.pav{margin-top:-52px;align-self:center;border:3px solid var(--bgc)}
+.banner{height:120px;background:var(--g);margin:calc(-1*var(--tp,60px) - 12px) -16px 0;flex:none}
+.pav{margin-top:-52px;position:relative;z-index:1;align-self:center;border:3px solid var(--bgc)}
 .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .ab{background:var(--card);border:.5px solid var(--line);border-radius:16px;padding:12px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:.8rem;color:var(--ac)}.ab span:first-child{font-size:1.3rem}
 .det{display:flex;gap:12px;align-items:center;padding:11px 14px;border-bottom:.5px solid var(--line);cursor:pointer}.det:last-child{border:0}.det div{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -122,6 +122,7 @@ h3{margin:12px 4px 0;font-size:.85rem;color:var(--dim);font-weight:600}
 #call{position:fixed;inset:0;background:var(--bgg);z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px}#call.on{display:flex}
 .crow{display:flex;gap:18px;margin-top:20px}.crow .ic{width:64px;height:64px;font-size:1.5rem}.hang{background:#d93025!important;color:#fff}.accb{background:#1e9e4a!important}
 #toast{position:fixed;bottom:100px;left:50%;transform:translate(-50%,20px);background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:.5px solid var(--line);padding:10px 18px;border-radius:999px;opacity:0;pointer-events:none;transition:all .3s;z-index:60;max-width:90%;text-align:center}#toast.on{opacity:1;transform:translate(-50%,0)}
+  .body>*,#msgs>*{flex-shrink:0}
 @keyframes up{from{opacity:0;transform:translateY(10px)}}
 @keyframes pop{from{opacity:0;transform:translateY(10px) scale(.96)}}
 @keyframes fl{50%{filter:brightness(1.7)}}.m.flash{animation:fl 1s}
@@ -191,17 +192,45 @@ let accts = JSON.parse(localStorage.accts || "[]");
 const saveAccts = () => (localStorage.accts = JSON.stringify(accts));
 const APP = _("پیام رسان ویبره"), MS = {}, polls = {};
 const KL = () => ({ image: _("🖼 عکس"), video: _("🎬 ویدیو"), voice: _("🎤 پیام صوتی"), file: _("📎 فایل"), poll: _("📊 نظرسنجی") });
-const api = async (p, b) => {
-  const r = await fetch("/api/" + p, { method: b ? "POST" : "GET", headers: { "x-token": T || "", "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "خطا");
-  return j;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const isNet = (e) => e instanceof TypeError || (e && e.name === "AbortError");
+const NETERR = "اتصال اینترنت ناپایدار است؛ دوباره تلاش کن";
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random());
+const api = async (p, b, tries = 3) => {
+  for (let i = 0; ; i++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 25000);
+    try {
+      const r = await fetch("/api/" + p, { method: b ? "POST" : "GET", headers: { "x-token": T || "", "content-type": "application/json" }, body: b ? JSON.stringify(b) : undefined, signal: ac.signal });
+      clearTimeout(to);
+      if (r.status >= 500) throw new TypeError("server");
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "خطا");
+      return j;
+    } catch (e) {
+      clearTimeout(to);
+      if (!isNet(e)) throw e;
+      if (i >= tries - 1) throw new Error(NETERR);
+      await sleep(700 * (i + 1));
+    }
+  }
 };
 async function upload(b, name, mime) {
-  const r = await fetch("/api/upload?name=" + encodeURIComponent(name) + "&mime=" + encodeURIComponent(mime || b.type || "application/octet-stream"), { method: "POST", headers: { "x-token": T }, body: b });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || "آپلود ناموفق بود");
-  return j.id;
+  for (let i = 0; ; i++) {
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 120000);
+    try {
+      const r = await fetch("/api/upload?name=" + encodeURIComponent(name) + "&mime=" + encodeURIComponent(mime || b.type || "application/octet-stream"), { method: "POST", headers: { "x-token": T }, body: b, signal: ac.signal });
+      clearTimeout(to);
+      if (r.status >= 500) throw new TypeError("server");
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "آپلود ناموفق بود");
+      return j.id;
+    } catch (e) {
+      clearTimeout(to);
+      if (!isNet(e)) throw e;
+      if (i >= 2) throw new Error(NETERR);
+      await sleep(1000 * (i + 1));
+    }
+  }
 }
 async function shrink(f, max = 1280) {
   const url = URL.createObjectURL(f);
@@ -391,6 +420,7 @@ function renderPoll(m, el) {
   el.append(h("div", "dim", nf(tot) + " " + _("رأی")));
 }
 function addMsg(m, soft) {
+  if ($(`.m[data-id="${m.id}"]`)) return;
   MS[m.id] = m;
   const l = $("#msgs"), d = new Date(m.ts).toDateString();
   if (d !== lastDay) { lastDay = d; l.append(h("div", "day", dayLabel(m.ts))); }
@@ -435,13 +465,14 @@ $("#tx").onkeydown = (e) => { if (e.key === "Enter") onSend(); };
 $("#sd").onclick = () => onSend();
 function onSend() { if (rec) return endRec(true); if ($("#tx").value.trim()) return send(); startRec(); }
 async function send() {
-  const t = $("#tx").value.trim(); if (!t) return;
+  const raw = $("#tx").value, t = raw.trim(); if (!t) return;
   $("#tx").value = ""; upd();
-  try { await api("send", { chat: cur.id, text: t, rep: replyTo ? replyTo.id : undefined }); setReply(null); } catch (e) { toast(e.message); }
+  try { await api("send", { chat: cur.id, text: t, rep: replyTo ? replyTo.id : undefined, cid: uid() }); setReply(null); }
+  catch (e) { if (!$("#tx").value) { $("#tx").value = raw; upd(); } toast(e.message); }
 }
 async function sendMedia(kind, blob, name, mime, dur) {
   toast("در حال ارسال…");
-  try { const id = await upload(blob, name, mime); await api("send", { chat: cur.id, kind, file: id, dur: dur || 0, rep: replyTo ? replyTo.id : undefined }); setReply(null); }
+  try { const id = await upload(blob, name, mime); await api("send", { chat: cur.id, kind, file: id, dur: dur || 0, rep: replyTo ? replyTo.id : undefined, cid: uid() }); setReply(null); }
   catch (e) { toast(e.message); }
 }
 async function attach(kind) {
@@ -669,7 +700,9 @@ const ADM = {
   async stats(c) {
     const s = await api("admin/stats"), g = h("div", "stats");
     [["کل کاربران", s.users], ["آنلاین الان", s.online], ["فعال ۲۴ ساعت اخیر", s.active], ["عضو امروز", s.today], ["عضو ۷ روز اخیر", s.week], ["گروه‌ها", s.groups], ["کانال‌ها", s.channels], ["گفتگوی خصوصی", s.privs], ["کل پیام‌ها", s.messages], ["فایل‌ها", s.files]].forEach(([l, v]) => { const d = h("div", "stat"); d.append(h("b", 0, nf(v)), h("span", "dim", _(l))); g.append(d); });
-    c.append(g);
+    const t = h("button", "btn ghost", "🧪 " + _("تست سرور تماس"));
+    t.onclick = async () => { try { const r = await api("ice"); toast(r.turn ? "سرور TURN فعال است ✅" : "سرور TURN تنظیم نشده"); } catch (e) { toast(e.message); } };
+    c.append(g, t);
   },
   async users(c) {
     const q = inp("جستجوی کاربر…", "", 30), l = h("div", "group"); c.append(q, l);
@@ -792,11 +825,24 @@ async function make(type) {
 }
 
 /* ---- realtime & boot ---- */
+let wsTry = 0, lastRx = 0;
+async function resync() {
+  try {
+    await load();
+    if (cur && stack.includes("chat")) {
+      const r = await api("messages?chat=" + cur.id); Object.assign(polls, r.votes); setPin(r.pin);
+      r.messages.forEach((m) => addMsg(m, true)); api("read", { chat: cur.id }).catch(() => {});
+    }
+  } catch {}
+}
 function connect() {
   if (ws) { ws.onclose = null; ws.close(); }
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?t=" + T);
+  ws.onopen = () => { wsTry = 0; lastRx = Date.now(); resync(); };
   ws.onmessage = (e) => {
+    lastRx = Date.now();
     const d = JSON.parse(e.data), open = cur && stack.includes("chat") && d.chat === cur.id;
+    if (d.pong) return;
     if (d.sig) return onSig(d.sig);
     if (d.del) { if (open) { const el = $(`.m[data-id="${d.del}"]`); if (el) (el.closest(".mrow") || el).remove(); } }
     else if (d.read !== undefined) { if (open && d.read !== ME.id) { cur.prd = d.rd; refreshTicks(); } }
@@ -806,8 +852,15 @@ function connect() {
     else if (d.m && d.m.uid !== ME.id) { const c = chats.find((x) => x.id === d.chat); if (!c || !c.mute) notify(d.m); }
     clearTimeout(rt); rt = setTimeout(load, 300);
   };
-  ws.onclose = () => { if (T) setTimeout(connect, 2000); };
+  ws.onclose = () => { if (T) setTimeout(connect, Math.min(15000, 1000 * 2 ** Math.min(wsTry++, 4))); };
 }
+setInterval(() => {
+  if (!T || !ws) return;
+  if (ws.readyState === 1) { if (Date.now() - lastRx > 50000) ws.close(); else ws.send('{"type":"ping"}'); }
+  else if (ws.readyState > 1) connect();
+}, 20000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && T) { if (!ws || ws.readyState > 1) connect(); else resync(); } });
+window.addEventListener("online", () => T && connect());
 async function loadMe() { ME = await api("me"); remember(); applyTheme(); }
 async function boot() {
   if (!T) return reset("auth");

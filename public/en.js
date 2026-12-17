@@ -269,5 +269,10 @@ window.EN = {
 "اعلان فعال شد 🔔": "Notifications enabled 🔔",
 "اجازه داده نشد": "Permission denied",
 "فعال": "Active",
-"غیرفعال": "Inactive"
+"غیرفعال": "Inactive",
+"اتصال اینترنت ناپایدار است؛ دوباره تلاش کن": "Unstable connection; please try again",
+"🧪 تست سرور تماس": "🧪 Test call server",
+"سرور TURN فعال است ✅": "TURN server is active ✅",
+"سرور TURN تنظیم نشده": "TURN server is not configured",
+"تست سرور تماس": "Test call server"
 };

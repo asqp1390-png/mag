@@ -22,6 +22,8 @@ const NOTES = [
     en: "💫 Update 5 (new)\n• New name: Vibre Messenger, with a new logo\n• Language choice: فارسی / English\n• Brand new iOS-style glass design\n• “Appearance settings” with chat background patterns\n• Sender photo and name next to group messages\n• Select multiple photos and videos at once\n• Better voice call connection\n• Install on your phone's home screen\n• Automatic release notes in this channel" },
   { v: 6, fa: "🔜 به‌زودی\n• اعلان وقتی برنامه بسته است\n• تب رسانه، فایل و لینک‌های مشترک در پروفایل\n• ویرایش و فوروارد پیام\n• استیکر\n• تماس تصویری\nهر قابلیت جدید دیگر هم همین‌جا اطلاع‌رسانی می‌شود.",
     en: "🔜 Coming soon\n• Notifications when the app is closed\n• Shared media, files and links tabs in profiles\n• Edit and forward messages\n• Stickers\n• Video calls\nEvery new feature will be announced right here." },
+  { v: 7, fa: "🛠 به‌روزرسانی ۵.۱\n• رفع مشکل اسکرول در تنظیمات، پروفایل و صفحه گروه‌ها\n• رفع نمایش عکس پروفایل در صفحه اطلاعات\n• اتصال پایدارتر با اینترنت ضعیف: تلاش مجدد خودکار، اتصال دوباره و همگام‌سازی پیام‌های جاماننده\n• ارسال مطمئن‌تر پیام و ویس (بدون تکرار و بدون از دست رفتن متن)\n• ابزار تست سرور تماس برای مدیر",
+    en: "🛠 Update 5.1\n• Fixed scrolling in settings, profiles and group pages\n• Fixed profile photo display on the info page\n• More stable connection on weak internet: automatic retries, reconnecting and syncing missed messages\n• More reliable sending of messages and voice (no duplicates, no lost text)\n• Call server test tool for admins" },
 ];
 async function hash(pw, salt) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
@@ -61,7 +63,7 @@ export class Hub extends DurableObject {
       "ALTER TABLE chats ADD COLUMN created INTEGER", "ALTER TABLE chats ADD COLUMN pinmsg INTEGER",
       "ALTER TABLE members ADD COLUMN arch INTEGER DEFAULT 0", "ALTER TABLE members ADD COLUMN mute INTEGER DEFAULT 0",
       "ALTER TABLE members ADD COLUMN pin INTEGER DEFAULT 0", "ALTER TABLE members ADD COLUMN clr INTEGER DEFAULT 0",
-      "ALTER TABLE messages ADD COLUMN rep INTEGER", "ALTER TABLE messages ADD COLUMN kind TEXT", "ALTER TABLE messages ADD COLUMN meta TEXT",
+      "ALTER TABLE messages ADD COLUMN rep INTEGER", "ALTER TABLE messages ADD COLUMN kind TEXT", "ALTER TABLE messages ADD COLUMN meta TEXT", "ALTER TABLE messages ADD COLUMN cid TEXT",
     ]) { try { ctx.storage.sql.exec(s); } catch {} }
     try {
       ctx.storage.sql.exec("ALTER TABLE members ADD COLUMN rd INTEGER DEFAULT 0");
@@ -235,6 +237,13 @@ export class Hub extends DurableObject {
     }
 
     if (p === "/api/ice") {
+      const md = this.env.METERED_DOMAIN, mk = this.env.METERED_API_KEY;
+      if (md && mk && /^[a-z0-9.-]+$/i.test(md)) {
+        try {
+          const r = await fetch(`https://${md}/api/v1/turn/credentials?apiKey=${encodeURIComponent(mk)}`);
+          if (r.ok) { const a = await r.json(); if (Array.isArray(a)) return J({ iceServers: a, turn: true }); }
+        } catch {}
+      }
       const id = this.env.TURN_KEY_ID, tok = this.env.TURN_KEY_API_TOKEN;
       if (id && tok) {
         try {
@@ -307,8 +316,10 @@ export class Hub extends DurableObject {
         const r = this.q(`SELECT COALESCE(NULLIF(m.text,''),${lab("m")}) t,u.name FROM messages m JOIN users u ON u.id=m.uid WHERE m.id=? AND m.chat=?`, rep, c.id)[0];
         if (r) { rt = (r.t || "").slice(0, 120); rn = r.name; } else rep = null;
       }
+      const cid = String(b.cid || "").slice(0, 40) || null;
+      if (cid && this.q("SELECT 1 x FROM messages WHERE chat=? AND uid=? AND cid=?", c.id, u.id, cid).length) return J({ ok: 1, dup: 1 });
       const ts = Date.now();
-      const id = this.q("INSERT INTO messages(chat,uid,text,ts,rep,kind,meta) VALUES(?,?,?,?,?,?,?) RETURNING id", c.id, u.id, t, ts, rep, kind, meta)[0].id;
+      const id = this.q("INSERT INTO messages(chat,uid,text,ts,rep,kind,meta,cid) VALUES(?,?,?,?,?,?,?,?) RETURNING id", c.id, u.id, t, ts, rep, kind, meta, cid)[0].id;
       this.push(c.id, { chat: c.id, m: { id, uid: u.id, name: u.name, av: u.avatar, pp: u.premium, pa: u.admin, text: t, ts, rep, rt, rn, kind, meta } });
       return J({ ok: 1 });
     }
@@ -481,6 +492,7 @@ export class Hub extends DurableObject {
   }
   webSocketMessage(ws, raw) {
     let m; try { m = JSON.parse(raw); } catch { return; }
+    if (m.type === "ping") { try { ws.send('{"pong":1}'); } catch {} return; }
     const a = ws.deserializeAttachment();
     if (!a || m.type !== "sig") return;
     const to = Number(m.to), me = this.q("SELECT name,avatar FROM users WHERE id=?", a.uid)[0];
