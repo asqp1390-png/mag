@@ -237,6 +237,13 @@ export class Hub extends DurableObject {
     }
 
     if (p === "/api/ice") {
+      const tu = this.env.TURN_USER, tp = this.env.TURN_PASS, th = this.env.TURN_HOST || "global.relay.metered.ca";
+      if (tu && tp && /^[a-z0-9.-]+$/i.test(th)) {
+        return J({ turn: true, iceServers: [
+          { urls: ["stun:stun.relay.metered.ca:80", "stun:stun.cloudflare.com:3478"] },
+          { urls: [`turn:${th}:80`, `turn:${th}:80?transport=tcp`, `turn:${th}:443`, `turns:${th}:443?transport=tcp`], username: tu, credential: tp },
+        ] });
+      }
       const md = this.env.METERED_DOMAIN, mk = this.env.METERED_API_KEY;
       if (md && mk && /^[a-z0-9.-]+$/i.test(md)) {
         try {
